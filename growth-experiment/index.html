@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lead List Health Check</title>
+<style>
+:root{--bg:#0b1020;--panel:#121a2d;--line:#26334d;--muted:#9aabc5;--text:#edf3ff;--accent:#8b9cff;--good:#62d6a5;--warn:#ffca75}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 15% 0%,#1a2850 0,transparent 38%),var(--bg);color:var(--text);font:15px/1.55 Inter,ui-sans-serif,system-ui,Segoe UI,sans-serif}
+main{max-width:980px;margin:0 auto;padding:56px 22px 80px}.tag{color:var(--accent);font-size:12px;font-weight:800;letter-spacing:.15em;text-transform:uppercase}
+h1{font-size:clamp(36px,6vw,60px);line-height:1.03;letter-spacing:-.045em;margin:16px 0}p{color:var(--muted);max-width:680px}.sub{font-size:18px}
+.panel{background:#121a2deF;border:1px solid var(--line);border-radius:20px;padding:26px;margin-top:30px;box-shadow:0 20px 70px #0005}
+.drop{border:1.5px dashed #53658a;border-radius:14px;padding:34px;text-align:center;background:#0e1628}
+input[type=file]{max-width:100%;margin:14px auto;color:var(--muted)}button{background:var(--accent);color:#10172a;border:0;border-radius:10px;padding:12px 18px;font-weight:800;cursor:pointer}button.secondary{background:#25324b;color:var(--text);margin-left:8px}
+small,.hint{color:var(--muted)}.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:20px 0}.stat{background:#0e1628;border:1px solid var(--line);border-radius:13px;padding:16px}.stat b{display:block;font-size:27px}.stat span{font-size:12px;color:var(--muted)}
+table{width:100%;border-collapse:collapse;margin-top:18px;font-size:13px}th,td{text-align:left;padding:11px;border-bottom:1px solid var(--line)}th{color:var(--muted);font-weight:600}.pill{display:inline-block;padding:3px 9px;border-radius:30px;background:#23314a;color:#dce6ff;font-size:12px}
+#results{display:none}.bar{height:9px;background:#26334d;border-radius:10px;overflow:hidden;margin-top:8px}.bar i{display:block;height:100%;background:var(--good)}.foot{margin-top:22px;font-size:12px;color:var(--muted)}
+@media(max-width:650px){.stats{grid-template-columns:repeat(2,1fr)}.panel{padding:18px}main{padding-top:35px}}
+</style></head>
+<body><main>
+<div class="tag">Free tool · No signup</div>
+<h1>How healthy is your lead list?</h1>
+<p class="sub">Upload a CSV and get an instant check for missing fields, invalid email formats and duplicate contacts. Find gaps before your next outbound campaign.</p>
+<div class="panel">
+ <div class="drop"><strong>Drop your CSV here or choose a file</strong><br><input id="file" type="file" accept=".csv,text/csv"><br><small>Expected columns: company, name, email, phone, website. Column names are flexible.</small></div>
+ <p class="hint">Your file is processed in this browser. It is not uploaded to a server.</p>
+ <button id="sample">Try sample data</button>
+ <button id="run" class="secondary">Analyse CSV</button>
+</div>
+<section id="results" class="panel">
+ <div class="tag">Your list report</div><h2 id="scoreTitle">List health score</h2>
+ <div class="bar"><i id="scoreBar"></i></div>
+ <div class="stats">
+  <div class="stat"><b id="total">0</b><span>Contacts checked</span></div>
+  <div class="stat"><b id="complete">0%</b><span>Email present</span></div>
+  <div class="stat"><b id="valid">0%</b><span>Email format valid</span></div>
+  <div class="stat"><b id="dupes">0</b><span>Duplicate emails</span></div>
+ </div>
+ <h3>Field coverage</h3><table><thead><tr><th>Field</th><th>Present</th><th>Coverage</th></tr></thead><tbody id="coverage"></tbody></table>
+ <h3>Recommended fixes</h3><ul id="fixes"></ul>
+ <button id="download">Download enriched audit CSV</button>
+ <p class="foot">This is a format and completeness audit only. It does not verify mailbox deliverability, phone ownership, company status or consent to contact.</p>
+</section>
+<p class="foot">A lightweight product-led growth experiment. Built as a front-end prototype; connect an enrichment and verification provider to turn missing fields into a paid workflow.</p>
+</main>
+<script>
+let rows=[], headers=[];
+const aliases={company:['company','company_name','business','organization'],name:['name','full_name','contact_name','person'],email:['email','email_address','work_email'],phone:['phone','phone_number','mobile'],website:['website','domain','company_website','url']};
+function parseCSV(s){let out=[],row=[],v='',q=false;for(let i=0;i<s.length;i++){let c=s[i];if(c==='"'&&q&&s[i+1]==='"'){v+='"';i++}else if(c==='"'){q=!q}else if(c===','&&!q){row.push(v);v=''}else if((c==='\n'||c==='\r')&&!q){if(c==='\r'&&s[i+1]==='\n')i++;row.push(v);if(row.some(x=>x.trim()))out.push(row);row=[];v=''}else v+=c}row.push(v);if(row.some(x=>x.trim()))out.push(row);return out}
+function norm(x){return String(x||'').trim().toLowerCase().replace(/[\s-]+/g,'_')}
+function findCol(h,k){return h.findIndex(x=>aliases[k].includes(norm(x)))}
+function analyse(data){headers=data[0].map(x=>x.trim());rows=data.slice(1).filter(r=>r.some(x=>x.trim()));if(!rows.length)throw Error('No contact rows found.');let ix={};Object.keys(aliases).forEach(k=>ix[k]=findCol(headers,k));if(ix.email<0&&ix.company<0&&ix.name<0)throw Error('Could not identify columns. Add headers such as email, company or name.');
+let count=rows.length, present={}, emailSeen={}, dupes=0, valid=0;Object.keys(ix).forEach(k=>present[k]=ix[k]<0?0:rows.filter(r=>(r[ix[k]]||'').trim()).length);
+rows.forEach(r=>{let e=ix.email<0?'':(r[ix.email]||'').trim().toLowerCase();if(e){if(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e))valid++;emailSeen[e]=(emailSeen[e]||0)+1}});dupes=Object.values(emailSeen).filter(n=>n>1).reduce((a,n)=>a+n-1,0);
+let emailPct=ix.email<0?0:Math.round(present.email/count*100),validPct=present.email?Math.round(valid/count*100):0,score=Math.round((Object.values(present).reduce((a,n)=>a+n/count,0)/5)*100);
+document.getElementById('results').style.display='block';document.getElementById('total').textContent=count;document.getElementById('complete').textContent=emailPct+'%';document.getElementById('valid').textContent=validPct+'%';document.getElementById('dupes').textContent=dupes;document.getElementById('scoreTitle').textContent='List completeness score: '+score+'/100';document.getElementById('scoreBar').style.width=score+'%';
+document.getElementById('coverage').innerHTML=Object.keys(aliases).map(k=>'<tr><td>'+k+'</td><td>'+present[k]+'/'+count+'</td><td>'+Math.round(present[k]/count*100)+'%</td></tr>').join('');
+let f=[];if(emailPct<80)f.push('Fill missing email addresses before launching an email sequence.');if(validPct<emailPct)f.push('Review email values that do not match a basic email format.');if(dupes)f.push('Deduplicate '+dupes+' repeated email address(es).');if(present.phone/count<.5)f.push('Add phone numbers for accounts where calling is part of your sales motion.');if(present.website/count<.7)f.push('Add company websites to improve account matching and research.');if(!f.length)f.push('Your list has good basic coverage. Run a deliverability and consent check with an appropriate provider before outreach.');document.getElementById('fixes').innerHTML=f.map(x=>'<li>'+x+'</li>').join('');
+window.auditRows=rows;window.auditHeaders=headers;window.auditIx=ix}
+document.getElementById('run').onclick=()=>{let file=document.getElementById('file').files[0];if(!file){alert('Choose a CSV or try sample data first.');return}let reader=new FileReader();reader.onload=()=>{try{analyse(parseCSV(reader.result))}catch(e){alert(e.message)}};reader.readAsText(file)};
+document.getElementById('sample').onclick=()=>{let s='company,name,email,phone,website\nAcme Analytics,Ana Rao,ana@acme.example,9876543210,https://acme.example\nNorthstar SaaS,Rahul,, ,https://northstar.example\nBrightPath,Maya,not-an-email,9876500000,\nAcme Analytics,Ana Rao,ana@acme.example,9876543210,https://acme.example\n';try{analyse(parseCSV(s))}catch(e){alert(e.message)}};
+document.getElementById('download').onclick=()=>{let {rows,headers,ix}=window;let seen={};let out=[headers];rows.forEach(r=>{let e=ix.email<0?'':(r[ix.email]||'').trim().toLowerCase();let dup=e&&seen[e];if(e)seen[e]=true;out.push([...r,'email_format_valid', 'duplicate_email'].slice(0,headers.length).concat([e?(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)?'yes':'no'):'missing',dup?'yes':'no']))});let csv=out.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\n');let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='lead-list-audit.csv';a.click();URL.revokeObjectURL(a.href)};
+</script></body></html>
